@@ -335,13 +335,10 @@ function saveWorkout () {
   
 	localStorage.setItem(workoutData.name + "_history", JSON.stringify(workoutData));
 
-	// Only add this visit to the history once it is a real session: something was
-	// typed, or FINISH was pressed. Tapping into a cell and back out also fires
-	// an autosave, and the cells still hold last time's values at that point, so
-	// without this check just looking at a workout would log a copy of the last one.
-	if (sessionHasInput || sessionFinished) {
-		recordSession(workoutData);
-	}
+	// Only a visit where sets were actually logged goes into the history; see
+	// setsLogged(). recordSession() also takes this visit back out if
+	// everything typed into the sets has since been cleared.
+	recordSession(workoutData);
 }
 
 //--------------------------------------------------------------------------------------------------------------
@@ -358,6 +355,28 @@ var sessionStartedAt = new Date();
 var sessionId = sessionStartedAt.getTime().toString();
 var sessionHasInput = false;
 var sessionFinished = false;
+// Set when this visit's own session is deleted from the history view, so
+// autosave doesn't quietly put it back. Typing into a set or pressing FINISH
+// clears it: at that point there is a session worth keeping again.
+var currentSessionDeleted = false;
+
+// The "Set n" cells typed into during this visit.
+var typedSetCells = [];
+
+// A visit only counts as a session once a set has been logged: one of the
+// "Set n" cells typed into during this visit still has something in it.
+// Without this, pressing FINISH on a workout that was only being set up or
+// renamed (or just tapping a cell, which autosaves) logged an empty session,
+// or a copy of the grayed-out values from last time.
+function setsLogged() {
+	return typedSetCells.some(function (cell) {
+		return cell.textContent.trim() !== "";
+	});
+}
+
+function isSetCell(element) {
+	return !!(element && element.id && element.id.indexOf("sets_workout_") === 0);
+}
 
 function readSessions() {
 	try {
@@ -372,8 +391,10 @@ function readSessions() {
 function writeSessions(sessions) {
 	try {
 		localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions));
+		return true;
 	} catch (err) {
 		console.error("Could not save workout history", err);
+		return false;
 	}
 }
 
@@ -398,7 +419,17 @@ function migrateLegacyHistory() {
 }
 
 function recordSession(workoutData) {
+	if (currentSessionDeleted) return;
 	var sessions = readSessions() || [];
+
+	if (!setsLogged()) {
+		// Sets were typed and then all cleared again: take back the entry an
+		// earlier autosave made for this visit, if there is one.
+		var kept = sessions.filter(function (entry) { return entry.id !== sessionId; });
+		if (kept.length !== sessions.length) writeSessions(kept);
+		return;
+	}
+
 	var entry = JSON.parse(JSON.stringify(workoutData));
 	entry.id = sessionId;
 	entry.date = sessionStartedAt.toISOString();
@@ -493,6 +524,9 @@ function renderWorkoutHistory() {
 		var heading = document.createElement("h3");
 		heading.className = "history_date";
 		heading.textContent = formatSessionDate(session.date);
+		addLongPress(heading, function () {
+			deleteSession(session, heading.textContent);
+		});
 		block.appendChild(heading);
 
 		block.appendChild(buildSessionTable(session));
@@ -512,6 +546,23 @@ function renderWorkoutHistory() {
 
 		container.appendChild(block);
 	});
+}
+
+// Delete one past session (long press on its date). Only the "<NAME>_sessions"
+// list changes. "<NAME>_history", which fills in the grayed-out values from
+// last time, is left as it is.
+function deleteSession(session, dateText) {
+	if (!confirm("Delete the workout from this date?\n\n" + dateText)) return;
+
+	var sessions = readSessions() || [];
+	var remaining = sessions.filter(function (entry) { return entry.id !== session.id; });
+	if (remaining.length === sessions.length || !writeSessions(remaining)) {
+		alert("Sorry, this workout could not be deleted.");
+		return;
+	}
+
+	if (session.id === sessionId) currentSessionDeleted = true;
+	renderWorkoutHistory();
 }
 
 // History replaces the workout on screen rather than opening a separate page.
@@ -876,8 +927,12 @@ function numberExerciseRows() {
 	});
 }
 
-function markSessionInput() {
+function markSessionInput(event) {
 	sessionHasInput = true;
+	if (isSetCell(event.target)) {
+		if (typedSetCells.indexOf(event.target) === -1) typedSetCells.push(event.target);
+		currentSessionDeleted = false;
+	}
 }
 
 migrateLegacyHistory();
@@ -939,6 +994,7 @@ function displayWorkoutMinutesAndSave() {
 
 	// saveWorkoutOld();
 	sessionFinished = true;
+	currentSessionDeleted = false;
 	saveWorkout();
 
 }
