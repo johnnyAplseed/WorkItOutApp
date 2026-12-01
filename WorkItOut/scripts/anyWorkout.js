@@ -115,58 +115,41 @@ for (var j = 0; j < this.maxSets; j++) {
 }
 
 this.workoutNamesList = [];
-//Generate Workout names, weight, sets/Reps, empty sets space
-for (var k = 0; k < exerciseCount; k++) {
-	// console.log(workout.exercises);
-	//get table reference
-	var table = document.getElementById("any_workout_table")
 
-	//Create Table Row to be added
+// Builds one exercise row: name, weight, sets, reps, then one empty cell per
+// set column. Used both when the page loads and when an exercise is added.
+// Row k's cells get the ids loadPreviousWorkoutData() and saveWorkout() look
+// up; numberExerciseRows() rewrites them if the rows are reordered.
+function buildExerciseRow(k, nameHtml, weight, sets, reps, isSuperset) {
 	var tableRow = document.createElement("tr");
 	tableRow.className = "new_workout_row";
-	
-	var isSuperset = false;
-	if (this.workout.supersets != null){
-		isSuperset = this.workout.supersets[k].superset;
-	}
-	//create data to be added to row
+	// Position of this exercise in the saved workout. Read from the row when it
+	// is needed, because reordering changes it.
+	tableRow.dataset.exerciseIndex = k;
 
 	//Name
 	let tableDataName = document.createElement("td");
 	tableDataName.className = "new_workout_data";
-	workoutNamesList.push(this.workout.exercises.shift().toString());
-	tableDataName.innerHTML = workoutNamesList[k].toString();
-	// k is a var, so it is read from the cell rather than closed over.
-	tableDataName.dataset.exerciseIndex = k;
+	tableDataName.innerHTML = nameHtml;
 	addLongPress(tableDataName, function () {
+		if (reorderMode) return;
 		renameExercise(tableDataName);
 	});
 	tableRow.appendChild(tableDataName);
-	//weight
-	let tableDataWt = document.createElement("td");
-	tableDataWt.className = "new_workout_data";
-	tableDataWt.id = "workout_" + (k + 1) + "_weight";
-	tableDataWt.innerHTML = this.workout.exercises.shift();
-	tableDataWt.contentEditable = "true";
-	tableRow.appendChild(tableDataWt);
-	
-	//number of sets
-	let tableDataSets = document.createElement("td");
-	tableDataSets.className = "new_workout_data";
-	tableDataSets.id = "workout_" + (k + 1) + "_sets";
-	tableDataSets.innerHTML =  this.workout.exercises.shift();
-	tableDataSets.contentEditable = "true";
-	tableRow.appendChild(tableDataSets);
-	// number of reps in each set
-	let tableDataReps = document.createElement("td");
-	tableDataReps.className = "new_workout_data";
-	tableDataReps.id = "workout_" + (k + 1) + "_reps";
-	tableDataReps.innerHTML =  this.workout.exercises.shift();
-	tableDataReps.contentEditable = "true";
-	tableRow.appendChild(tableDataReps);
+
+	//weight, number of sets, number of reps in each set
+	[["weight", weight], ["sets", sets], ["reps", reps]].forEach(function (field) {
+		let cell = document.createElement("td");
+		cell.className = "new_workout_data";
+		cell.id = "workout_" + (k + 1) + "_" + field[0];
+		cell.innerHTML = field[1];
+		cell.contentEditable = "true";
+		cell.addEventListener('input', handleRepInput);
+		tableRow.appendChild(cell);
+	});
 	if (isSuperset){tableRow.classList.add("is_superset")};
 
-	//fill in previous attempts 
+	//fill in previous attempts
 	for (var l = 0; l < maxSets; l++) {
 		let tableDataSet = document.createElement("td");
 		tableDataSet.className = "new_workout_data";
@@ -175,20 +158,37 @@ for (var k = 0; k < exerciseCount; k++) {
 		tableDataSet.contentEditable = "true";
 		tableRow.appendChild(tableDataSet);
 	}
-	//superset field not in saved data yet so needs to be commented because its based on shift. 
-	// let tableDataSuperSet = document.createElement("td");
-	// tableDataSuperSet.className = "new_workout_data";
-	// tableDataSuperSet.innerHTML =  this.workout.exercises.shift(); //find superset boolean value
-	// tableRow.appendChild(tableDataSuperSet);
-
-	table.appendChild(tableRow);
+	return tableRow;
 }
 
-// Add event listeners when the table is complete
-var repCells = document.querySelectorAll('.new_workout_data[id^="workout"]');
-repCells.forEach(function(cell) {
-	cell.addEventListener('input', handleRepInput);
-});
+//Generate Workout names, weight, sets/Reps, empty sets space
+var table = document.getElementById("any_workout_table");
+for (var k = 0; k < exerciseCount; k++) {
+	var isSuperset = false;
+	if (this.workout.supersets != null && this.workout.supersets[k]){
+		isSuperset = this.workout.supersets[k].superset;
+	}
+	workoutNamesList.push(this.workout.exercises.shift().toString());
+	var rowWeight = this.workout.exercises.shift();
+	var rowSets = this.workout.exercises.shift();
+	var rowReps = this.workout.exercises.shift();
+	table.appendChild(buildExerciseRow(k, workoutNamesList[k], rowWeight, rowSets, rowReps, isSuperset));
+}
+
+// The "+" row that adds an exercise. It spans every column and always stays
+// last; new exercise rows are inserted just above it. It deliberately doesn't
+// use the "new_workout_row" class, so it is never saved as an exercise.
+var addExerciseRow = document.createElement("tr");
+addExerciseRow.id = "add_exercise_row";
+var addExerciseCell = document.createElement("td");
+addExerciseCell.className = "add_exercise_cell";
+addExerciseCell.colSpan = 4 + Number(maxSets || 0);
+addExerciseCell.textContent = "+";
+addExerciseCell.setAttribute("role", "button");
+addExerciseCell.setAttribute("aria-label", "Add exercise");
+addExerciseCell.addEventListener("click", addExercise);
+addExerciseRow.appendChild(addExerciseCell);
+table.appendChild(addExerciseRow);
 //--------------------------------------------------------------------------------------------------------------
 //Start button will start timer and finish button will display elapsed time
 //--------------------------------------------------------------------------------------------------------------
@@ -544,7 +544,7 @@ function escapeHtml(text) {
 }
 
 function renameExercise(cell) {
-	var index = Number(cell.dataset.exerciseIndex);
+	var index = Number(cell.parentNode.dataset.exerciseIndex);
 	var currentName = cell.textContent;
 
 	var input = prompt("Rename exercise:", currentName);
@@ -554,13 +554,9 @@ function renameExercise(cell) {
 	if (newName === "" || newName === currentName) return;
 	var newNameHtml = escapeHtml(newName);
 
-	// The in-memory copy of the workout was used up building the table
-	// (exercises were shift()ed off it), so work from the saved one.
-	var allWorkouts = JSON.parse(localStorage.getItem("Workouts")) || [];
-	var definition = null;
-	for (var i = 0; i < allWorkouts.length; i++) {
-		if (allWorkouts[i].name.toString() == workoutName) definition = allWorkouts[i];
-	}
+	var saved = loadSavedWorkouts();
+	var allWorkouts = saved.allWorkouts;
+	var definition = saved.definition;
 	if (!definition || definition.exercises[index * 4] === undefined) {
 		alert("Sorry, this exercise could not be renamed.");
 		return;
@@ -599,6 +595,224 @@ function renameExercise(cell) {
 	if (sessionHasInput || sessionFinished) {
 		saveWorkout();
 	}
+}
+
+// The in-memory copy of the workout was used up building the table (exercises
+// were shift()ed off it), so changes to the workout work from the saved one.
+function loadSavedWorkouts() {
+	var allWorkouts = JSON.parse(localStorage.getItem("Workouts")) || [];
+	var definition = null;
+	for (var i = 0; i < allWorkouts.length; i++) {
+		if (allWorkouts[i].name.toString() == workoutName) definition = allWorkouts[i];
+	}
+	return { allWorkouts: allWorkouts, definition: definition };
+}
+
+function exerciseRows() {
+	return Array.prototype.slice.call(document.querySelectorAll('.new_workout_row'));
+}
+
+//--------------------------------------------------------------------------------------------------------------
+//Add an exercise (the "+" row under the table)
+//--------------------------------------------------------------------------------------------------------------
+// The exercise is added to the saved workout, so it is there on later visits,
+// and gets a normal row, so saveWorkout() records it like any other exercise.
+function addExercise() {
+	if (reorderMode) return;
+
+	var input = prompt("New exercise name:");
+	if (input === null) return; // cancelled
+	var name = input.trim();
+	if (name === "") return;
+	var nameHtml = escapeHtml(name);
+
+	var rows = exerciseRows();
+	var index = rows.length;
+	// Start with the same number of sets as the table has columns, so every set
+	// of the new exercise has a cell to log it in.
+	var sets = String(Number(maxSets) || "");
+
+	var saved = loadSavedWorkouts();
+	var definition = saved.definition;
+	if (!definition || !Array.isArray(definition.exercises) || definition.exercises.length < index * 4) {
+		alert("Sorry, the exercise could not be added.");
+		return;
+	}
+
+	// Insert right after the last full exercise rather than pushing, so the
+	// exercise lands where the table will read it back from next time.
+	definition.exercises.splice(index * 4, 0, nameHtml, "", sets, "");
+	if (Array.isArray(definition.supersets)) {
+		while (definition.supersets.length < index) {
+			definition.supersets.push({ exercise: "", superset: false });
+		}
+		definition.supersets.splice(index, 0, { exercise: nameHtml, superset: false });
+	}
+
+	try {
+		localStorage.setItem("Workouts", JSON.stringify(saved.allWorkouts));
+	} catch (err) {
+		console.error("Could not add exercise", err);
+		alert("Sorry, the exercise could not be added.");
+		return;
+	}
+
+	workout.supersets = definition.supersets;
+	workoutNamesList.push(nameHtml);
+	var row = buildExerciseRow(index, nameHtml, "", sets, "", false);
+	table.insertBefore(row, addExerciseRow);
+
+	if (sessionHasInput || sessionFinished) {
+		saveWorkout();
+	}
+	// Straight to the weight, the first thing that needs filling in.
+	row.querySelector("#workout_" + (index + 1) + "_weight").focus();
+}
+
+//--------------------------------------------------------------------------------------------------------------
+//Reorder exercises: REORDER EXERCISES turns on a mode where rows are dragged
+//--------------------------------------------------------------------------------------------------------------
+// The new order is saved. The last session's values ("<NAME>_history") are
+// matched to exercises by position when the page loads, so an order that only
+// lived on screen would put one exercise's numbers on another next time.
+// The stored data keeps its shape; only the order of the entries changes.
+var reorderMode = false;
+var draggedRow = null;
+var orderBeforeDrag = null;
+
+function toggleReorderMode() {
+	reorderMode = !reorderMode;
+
+	// Editing is off while reordering, so dragging a row doesn't open the
+	// keyboard or start typing into the cell under the finger.
+	table.querySelectorAll(".new_workout_row .new_workout_data").forEach(function (cell) {
+		if (cell.id) cell.contentEditable = reorderMode ? "false" : "true";
+	});
+	table.classList.toggle("reordering", reorderMode);
+	addExerciseRow.hidden = reorderMode;
+	document.getElementById("reorder_button").textContent = reorderMode ? "DONE REORDERING" : "REORDER EXERCISES";
+}
+
+function rowOrder() {
+	return exerciseRows().map(function (row) { return Number(row.dataset.exerciseIndex); });
+}
+
+table.addEventListener("pointerdown", function (event) {
+	if (!reorderMode) return;
+	var row = event.target.closest(".new_workout_row");
+	if (!row) return;
+	draggedRow = row;
+	orderBeforeDrag = rowOrder().join(",");
+	row.classList.add("dragging");
+	try { table.setPointerCapture(event.pointerId); } catch (err) { /* fine without it */ }
+	event.preventDefault();
+});
+
+table.addEventListener("pointermove", function (event) {
+	if (!draggedRow) return;
+	// Put the row before the first other row whose middle is below the finger.
+	var before = addExerciseRow;
+	var rows = exerciseRows();
+	for (var i = 0; i < rows.length; i++) {
+		if (rows[i] === draggedRow) continue;
+		var rect = rows[i].getBoundingClientRect();
+		if (event.clientY < rect.top + rect.height / 2) {
+			before = rows[i];
+			break;
+		}
+	}
+	if (draggedRow.nextSibling !== before) {
+		table.insertBefore(draggedRow, before);
+	}
+});
+
+function endDrag() {
+	if (!draggedRow) return;
+	draggedRow.classList.remove("dragging");
+	draggedRow = null;
+	if (rowOrder().join(",") !== orderBeforeDrag) saveExerciseOrder();
+}
+table.addEventListener("pointerup", endDrag);
+table.addEventListener("pointercancel", endDrag);
+
+// order[p] is the saved position of the exercise now shown at row p.
+function reorderList(list, order, fillMissing) {
+	var reordered = order.map(function (oldIndex, newIndex) {
+		return list[oldIndex] !== undefined && list[oldIndex] !== null ? list[oldIndex] : fillMissing(oldIndex, newIndex);
+	});
+	// Anything past the shown exercises is kept, after them.
+	return reordered.concat(list.slice(order.length));
+}
+
+function saveExerciseOrder() {
+	var order = rowOrder();
+	var rows = exerciseRows();
+	var saved = loadSavedWorkouts();
+	var definition = saved.definition;
+	if (!definition || !Array.isArray(definition.exercises) || definition.exercises.length < order.length * 4) {
+		alert("Sorry, the new order could not be saved.");
+		return;
+	}
+
+	var oldExercises = definition.exercises;
+	var newExercises = [];
+	order.forEach(function (oldIndex) {
+		newExercises.push.apply(newExercises, oldExercises.slice(oldIndex * 4, oldIndex * 4 + 4));
+	});
+	definition.exercises = newExercises.concat(oldExercises.slice(order.length * 4));
+
+	if (Array.isArray(definition.supersets)) {
+		definition.supersets = reorderList(definition.supersets, order, function (oldIndex) {
+			return { exercise: oldExercises[oldIndex * 4], superset: false };
+		});
+	}
+
+	try {
+		localStorage.setItem("Workouts", JSON.stringify(saved.allWorkouts));
+
+		// Last session's values move with their exercises. An exercise added
+		// since then has none, so it gets its starting values from the workout.
+		var historyKey = workoutName.toUpperCase() + "_history";
+		var history = JSON.parse(localStorage.getItem(historyKey));
+		if (history && Array.isArray(history.exercises)) {
+			history.exercises = reorderList(history.exercises, order, function (oldIndex, newIndex) {
+				return {
+					exercise: rows[newIndex].querySelector(".new_workout_data").textContent,
+					weight: oldExercises[oldIndex * 4 + 1],
+					sets: oldExercises[oldIndex * 4 + 2],
+					reps: oldExercises[oldIndex * 4 + 3],
+					repsCompleted: []
+				};
+			});
+			localStorage.setItem(historyKey, JSON.stringify(history));
+		}
+	} catch (err) {
+		console.error("Could not save exercise order", err);
+		alert("Sorry, the new order could not be saved.");
+		return;
+	}
+
+	workout.supersets = definition.supersets;
+	workoutNamesList = order.map(function (oldIndex) { return workoutNamesList[oldIndex]; });
+	numberExerciseRows();
+
+	if (sessionHasInput || sessionFinished) {
+		saveWorkout();
+	}
+}
+
+// Gives every row the index and cell ids for its new position.
+function numberExerciseRows() {
+	exerciseRows().forEach(function (row, k) {
+		row.dataset.exerciseIndex = k;
+		var cells = row.querySelectorAll(".new_workout_data");
+		cells[1].id = "workout_" + (k + 1) + "_weight";
+		cells[2].id = "workout_" + (k + 1) + "_sets";
+		cells[3].id = "workout_" + (k + 1) + "_reps";
+		for (var l = 4; l < cells.length; l++) {
+			cells[l].id = "sets_workout_" + (k + 1) + "set" + (l - 3);
+		}
+	});
 }
 
 function markSessionInput() {

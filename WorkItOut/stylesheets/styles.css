@@ -854,6 +854,41 @@ input[type="text"]:focus {
     overflow-wrap: break-word;
 }
 
+/* "+" row under the exercises on anyWorkout.html; tapping it adds one. */
+.add_exercise_cell {
+    height: 3rem;
+    text-align: center;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 2rem;
+    font-weight: bold;
+    background-color: #ffffe6;
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.add_exercise_cell:active {
+    background-color: #ffe08a;
+}
+
+/* Reorder mode: rows are dragged, so the page must not scroll or select text
+   when a drag starts on one. */
+.reordering .new_workout_row {
+    touch-action: none;
+    cursor: grab;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.reordering .new_workout_row .new_workout_data {
+    background-color: #fff3b0;
+}
+
+.reordering .new_workout_row.dragging .new_workout_data {
+    background-color: #ffd24d;
+    cursor: grabbing;
+}
+
 .is_superset{
     border-bottom-color: #dbdbdb; 
 }
