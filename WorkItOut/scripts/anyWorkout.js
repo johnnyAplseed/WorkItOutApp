@@ -697,7 +697,7 @@ function preventTouchScroll(event) {
 
 function makeDragHandle() {
 	var handle = document.createElement("td");
-	handle.className = "drag_handle";
+	handle.className = "exercise_drag_handle";
 	// Drawn rather than typed: the page's font has no grip character, and
 	// phones substitute different (or garbled) ones for it.
 	handle.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">' +
@@ -729,13 +729,13 @@ function toggleReorderMode() {
 		}
 		// An empty header cell keeps the header lined up over the handles.
 		var spacer = document.createElement("td");
-		spacer.className = "new_workout_headers drag_handle_header";
+		spacer.className = "new_workout_headers exercise_drag_handle_header";
 		headerRow.insertBefore(spacer, headerRow.firstChild);
 		exerciseRows().forEach(function (row) {
 			row.insertBefore(makeDragHandle(), row.firstChild);
 		});
 	} else {
-		table.querySelectorAll(".drag_handle, .drag_handle_header").forEach(function (cell) {
+		table.querySelectorAll(".exercise_drag_handle, .exercise_drag_handle_header").forEach(function (cell) {
 			cell.remove();
 		});
 	}

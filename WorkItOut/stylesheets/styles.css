@@ -874,7 +874,7 @@ input[type="text"]:focus {
 /* Reorder mode: a drag handle cell in front of each exercise. touch-action has
    to be on the cell: browsers ignore it on table rows, so a drag on a row
    turns into a page scroll. */
-.drag_handle {
+.exercise_drag_handle {
     width: 2.75rem;
     min-width: 2.75rem;
     height: 3rem;
@@ -889,7 +889,7 @@ input[type="text"]:focus {
     user-select: none;
 }
 
-.drag_handle svg {
+.exercise_drag_handle svg {
     display: block;
     margin: 0 auto;
     fill: #333333;
@@ -897,7 +897,7 @@ input[type="text"]:focus {
     pointer-events: none;
 }
 
-.drag_handle_header {
+.exercise_drag_handle_header {
     width: 2.75rem;
 }
 
@@ -905,7 +905,7 @@ input[type="text"]:focus {
     background-color: #ffe08a;
 }
 
-.new_workout_row.dragging .drag_handle {
+.new_workout_row.dragging .exercise_drag_handle {
     background-color: #ffb300;
     cursor: grabbing;
 }
