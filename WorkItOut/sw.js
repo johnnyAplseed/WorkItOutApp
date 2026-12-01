@@ -84,8 +84,11 @@ self.addEventListener('install', (event) => {
             // Individual puts rather than cache.addAll: addAll rejects
             // atomically, so one bad URL would silently leave the app with no
             // offline cache at all.
+            // cache: 'reload' skips the browser's HTTP cache. GitHub Pages
+            // serves everything with max-age=600, so without it a fresh
+            // install can be filled with the files from before the deploy.
             .then((cache) => Promise.all(
-                PRECACHE_URLS.map((url) => cache.add(url).catch((err) => {
+                PRECACHE_URLS.map((url) => cache.add(new Request(url, { cache: 'reload' })).catch((err) => {
                     console.warn('[sw] precache failed for', url, err);
                 }))
             ))
@@ -118,7 +121,11 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
         caches.open(CACHE_NAME).then((cache) =>
             cache.match(request).then((cached) => {
-                const network = fetch(request)
+                // cache: 'no-cache' makes the browser check with the server
+                // instead of reusing its own copy for up to 10 minutes (an
+                // unchanged file costs only a 304), so the refresh really
+                // picks up a new deploy.
+                const network = fetch(request, { cache: 'no-cache' })
                     .then((response) => {
                         if (response && response.status === 200 && response.type === 'basic') {
                             cache.put(request, response.clone());
