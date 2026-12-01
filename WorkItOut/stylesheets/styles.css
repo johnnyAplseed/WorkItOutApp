@@ -871,21 +871,42 @@ input[type="text"]:focus {
     background-color: #ffe08a;
 }
 
-/* Reorder mode: rows are dragged, so the page must not scroll or select text
-   when a drag starts on one. */
-.reordering .new_workout_row {
+/* Reorder mode: a drag handle cell in front of each exercise. touch-action has
+   to be on the cell: browsers ignore it on table rows, so a drag on a row
+   turns into a page scroll. */
+.drag_handle {
+    width: 2.75rem;
+    min-width: 2.75rem;
+    height: 3rem;
+    text-align: center;
+    vertical-align: middle;
+    background-color: #ffd24d;
+    border-right: 1px black solid;
     touch-action: none;
     cursor: grab;
+    -webkit-touch-callout: none;
     -webkit-user-select: none;
     user-select: none;
 }
 
-.reordering .new_workout_row .new_workout_data {
-    background-color: #fff3b0;
+.drag_handle svg {
+    display: block;
+    margin: 0 auto;
+    fill: #333333;
+    /* The finger lands on the cell, not the icon, for the drag code. */
+    pointer-events: none;
 }
 
-.reordering .new_workout_row.dragging .new_workout_data {
-    background-color: #ffd24d;
+.drag_handle_header {
+    width: 2.75rem;
+}
+
+.new_workout_row.dragging .new_workout_data {
+    background-color: #ffe08a;
+}
+
+.new_workout_row.dragging .drag_handle {
+    background-color: #ffb300;
     cursor: grabbing;
 }
 

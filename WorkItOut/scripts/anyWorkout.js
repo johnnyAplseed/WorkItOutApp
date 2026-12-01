@@ -676,18 +676,69 @@ function addExercise() {
 // matched to exercises by position when the page loads, so an order that only
 // lived on screen would put one exercise's numbers on another next time.
 // The stored data keeps its shape; only the order of the entries changes.
+//
+// While the mode is on, each row gets a drag handle cell in front of it, and a
+// row is moved by dragging its handle. Only the handle starts a drag, so the
+// rest of the row can still be scrolled past and edited as usual. The handle
+// cells carry no "new_workout_data" class, so nothing that reads the row's
+// cells (saving, renumbering) ever sees them.
 var reorderMode = false;
 var draggedRow = null;
 var orderBeforeDrag = null;
 
+// How close to the top or bottom of the screen a drag has to get before the
+// page scrolls along with it, and how far it scrolls per finger movement.
+var DRAG_SCROLL_EDGE_PX = 70;
+var DRAG_SCROLL_STEP_PX = 14;
+
+function preventTouchScroll(event) {
+	event.preventDefault();
+}
+
+function makeDragHandle() {
+	var handle = document.createElement("td");
+	handle.className = "drag_handle";
+	// Drawn rather than typed: the page's font has no grip character, and
+	// phones substitute different (or garbled) ones for it.
+	handle.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">' +
+		'<rect x="3" y="5" width="18" height="2.5" rx="1.25"/>' +
+		'<rect x="3" y="10.75" width="18" height="2.5" rx="1.25"/>' +
+		'<rect x="3" y="16.5" width="18" height="2.5" rx="1.25"/></svg>';
+	handle.setAttribute("aria-label", "Drag to reorder");
+	handle.addEventListener("pointerdown", startDrag);
+	handle.addEventListener("pointermove", moveDrag);
+	handle.addEventListener("pointerup", endDrag);
+	handle.addEventListener("pointercancel", endDrag);
+	// touch-action: none in styles.css tells the browser a finger on the
+	// handle isn't a scroll. Cancelling the touch events as well covers the
+	// browsers (older iOS) that don't fully honour it; otherwise the page
+	// scrolls and the drag is cancelled as soon as the finger moves.
+	handle.addEventListener("touchstart", preventTouchScroll, { passive: false });
+	handle.addEventListener("touchmove", preventTouchScroll, { passive: false });
+	return handle;
+}
+
 function toggleReorderMode() {
 	reorderMode = !reorderMode;
 
-	// Editing is off while reordering, so dragging a row doesn't open the
-	// keyboard or start typing into the cell under the finger.
-	table.querySelectorAll(".new_workout_row .new_workout_data").forEach(function (cell) {
-		if (cell.id) cell.contentEditable = reorderMode ? "false" : "true";
-	});
+	var headerRow = document.getElementById("any_workout_headers_1");
+	if (reorderMode) {
+		// Close the keyboard if a cell was being edited.
+		if (document.activeElement && document.activeElement.isContentEditable) {
+			document.activeElement.blur();
+		}
+		// An empty header cell keeps the header lined up over the handles.
+		var spacer = document.createElement("td");
+		spacer.className = "new_workout_headers drag_handle_header";
+		headerRow.insertBefore(spacer, headerRow.firstChild);
+		exerciseRows().forEach(function (row) {
+			row.insertBefore(makeDragHandle(), row.firstChild);
+		});
+	} else {
+		table.querySelectorAll(".drag_handle, .drag_handle_header").forEach(function (cell) {
+			cell.remove();
+		});
+	}
 	table.classList.toggle("reordering", reorderMode);
 	addExerciseRow.hidden = reorderMode;
 	document.getElementById("reorder_button").textContent = reorderMode ? "DONE REORDERING" : "REORDER EXERCISES";
@@ -697,19 +748,31 @@ function rowOrder() {
 	return exerciseRows().map(function (row) { return Number(row.dataset.exerciseIndex); });
 }
 
-table.addEventListener("pointerdown", function (event) {
-	if (!reorderMode) return;
-	var row = event.target.closest(".new_workout_row");
-	if (!row) return;
-	draggedRow = row;
+function startDrag(event) {
+	if (!reorderMode || draggedRow) return;
+	// Left button / touch / pen only.
+	if (typeof event.button === "number" && event.button !== 0) return;
+	draggedRow = event.currentTarget.parentNode;
 	orderBeforeDrag = rowOrder().join(",");
-	row.classList.add("dragging");
-	try { table.setPointerCapture(event.pointerId); } catch (err) { /* fine without it */ }
+	draggedRow.classList.add("dragging");
+	// Keep the moves coming to this handle even when the finger is over
+	// another row (touch does this anyway; a mouse needs to be told).
+	try { event.currentTarget.setPointerCapture(event.pointerId); } catch (err) { /* fine without it */ }
 	event.preventDefault();
-});
+}
 
-table.addEventListener("pointermove", function (event) {
+function moveDrag(event) {
 	if (!draggedRow) return;
+	event.preventDefault();
+
+	// Scroll the page when dragging near the top or bottom of the screen, so
+	// an exercise can be moved further than what is currently visible.
+	if (event.clientY < DRAG_SCROLL_EDGE_PX) {
+		window.scrollBy(0, -DRAG_SCROLL_STEP_PX);
+	} else if (event.clientY > window.innerHeight - DRAG_SCROLL_EDGE_PX) {
+		window.scrollBy(0, DRAG_SCROLL_STEP_PX);
+	}
+
 	// Put the row before the first other row whose middle is below the finger.
 	var before = addExerciseRow;
 	var rows = exerciseRows();
@@ -724,7 +787,7 @@ table.addEventListener("pointermove", function (event) {
 	if (draggedRow.nextSibling !== before) {
 		table.insertBefore(draggedRow, before);
 	}
-});
+}
 
 function endDrag() {
 	if (!draggedRow) return;
@@ -732,8 +795,6 @@ function endDrag() {
 	draggedRow = null;
 	if (rowOrder().join(",") !== orderBeforeDrag) saveExerciseOrder();
 }
-table.addEventListener("pointerup", endDrag);
-table.addEventListener("pointercancel", endDrag);
 
 // order[p] is the saved position of the exercise now shown at row p.
 function reorderList(list, order, fillMissing) {
